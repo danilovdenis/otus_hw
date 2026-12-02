@@ -145,6 +145,53 @@ func TestAllStageStop(t *testing.T) {
 		wg.Wait()
 
 		require.Len(t, result, 0)
-
 	})
+}
+
+func TestExecutePipelineNilInput(t *testing.T) {
+	require.Nil(t, ExecutePipeline(nil, nil))
+}
+
+func TestExecutePipelineNoStages(t *testing.T) {
+	in := make(Bi)
+
+	go func() {
+		defer close(in)
+
+		for _, v := range []int{1, 2, 3} {
+			in <- v
+		}
+	}()
+
+	result := make([]int, 0, 3)
+	for v := range ExecutePipeline(in, nil) {
+		result = append(result, v.(int))
+	}
+
+	require.Equal(t, []int{1, 2, 3}, result)
+}
+
+func TestExecutePipelineCanceledBeforeStart(t *testing.T) {
+	in := make(Bi)
+	done := make(Bi)
+	close(done)
+
+	go func() {
+		defer close(in)
+
+		for i := 0; i < 5; i++ {
+			in <- i
+		}
+	}()
+
+	passThrough := func(in In) Out {
+		return in
+	}
+
+	result := make([]int, 0, 5)
+	for v := range ExecutePipeline(in, done, passThrough) {
+		result = append(result, v.(int))
+	}
+
+	require.Empty(t, result)
 }
