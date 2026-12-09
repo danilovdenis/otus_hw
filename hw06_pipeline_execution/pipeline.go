@@ -29,7 +29,7 @@ func cancelable(in In, done In, drainAfter bool) Out {
 			close(out)
 
 			if drainAfter {
-				for range in {
+				for range in { //nolint:revive
 				}
 			}
 		}
