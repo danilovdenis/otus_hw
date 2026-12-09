@@ -13,22 +13,39 @@ func ExecutePipeline(in In, done In, stages ...Stage) Out {
 		return nil
 	}
 
+	in = cancelable(in, done, false)
 	for _, stage := range stages {
-		in = stage(cancelable(in, done))
+		in = cancelable(stage(in), done, true)
 	}
 
-	return cancelable(in, done)
+	return in
 }
 
-func cancelable(in In, done In) Out {
+func cancelable(in In, done In, drainAfter bool) Out {
 	out := make(Bi)
 
 	go func() {
+		stop := func() {
+			close(out)
+
+			if drainAfter {
+				for range in {
+				}
+			}
+		}
+
 		for {
 			select {
 			case <-done:
-				close(out)
-				drain(in)
+				stop()
+
+				return
+			default:
+			}
+
+			select {
+			case <-done:
+				stop()
 
 				return
 			case v, ok := <-in:
@@ -40,8 +57,7 @@ func cancelable(in In, done In) Out {
 
 				select {
 				case <-done:
-					close(out)
-					drain(in)
+					stop()
 
 					return
 				case out <- v:
@@ -51,12 +67,4 @@ func cancelable(in In, done In) Out {
 	}()
 
 	return out
-}
-
-func drain(in In) {
-	for {
-		if _, ok := <-in; !ok {
-			return
-		}
-	}
 }
