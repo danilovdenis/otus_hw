@@ -4,23 +4,27 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestReadDir(t *testing.T) {
 	env, err := ReadDir(filepath.Join("testdata", "env"))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("ReadDir() error = %v", err)
+	}
 
-	assert.Equal(t, Environment{
+	want := Environment{
 		"BAR":   {Value: "bar"},
 		"EMPTY": {Value: ""},
 		"FOO":   {Value: "   foo\nwith new line"},
 		"HELLO": {Value: `"hello"`},
 		"UNSET": {NeedRemove: true},
-	}, env)
+	}
+
+	if !reflect.DeepEqual(env, want) {
+		t.Errorf("ReadDir() = %#v, want %#v", env, want)
+	}
 }
 
 func TestReadDirCustom(t *testing.T) {
@@ -37,15 +41,21 @@ func TestReadDirCustom(t *testing.T) {
 	}
 
 	for name, content := range files {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatalf("WriteFile(%q): %v", name, err)
+		}
 	}
 
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "SUBDIR"), 0o755))
+	if err := os.Mkdir(filepath.Join(dir, "SUBDIR"), 0o755); err != nil {
+		t.Fatalf("Mkdir(): %v", err)
+	}
 
 	env, err := ReadDir(dir)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("ReadDir() error = %v", err)
+	}
 
-	assert.Equal(t, Environment{
+	want := Environment{
 		"MULTILINE":  {Value: "first"},
 		"NO_NEWLINE": {Value: "value"},
 		"TRAILING":   {Value: "value"},
@@ -53,44 +63,64 @@ func TestReadDirCustom(t *testing.T) {
 		"ONLY_NL":    {Value: ""},
 		"EMPTY_FILE": {NeedRemove: true},
 		"EMPTY_LINE": {Value: ""},
-	}, env)
+	}
+
+	if !reflect.DeepEqual(env, want) {
+		t.Errorf("ReadDir() = %#v, want %#v", env, want)
+	}
 }
 
 func TestReadDirEmptyDir(t *testing.T) {
 	env, err := ReadDir(t.TempDir())
-	require.NoError(t, err)
-	assert.Empty(t, env)
+	if err != nil {
+		t.Fatalf("ReadDir() error = %v", err)
+	}
+
+	if len(env) != 0 {
+		t.Errorf("ReadDir() = %#v, want empty", env)
+	}
 }
 
 func TestReadDirErrors(t *testing.T) {
 	t.Run("missing directory", func(t *testing.T) {
-		_, err := ReadDir(filepath.Join(t.TempDir(), "no-such-dir"))
-		require.Error(t, err)
+		if _, err := ReadDir(filepath.Join(t.TempDir(), "no-such-dir")); err == nil {
+			t.Fatal("ReadDir() = nil, want error")
+		}
 	})
 
 	t.Run("name contains equals", func(t *testing.T) {
 		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "BAD=NAME"), []byte("v"), 0o644))
+		if err := os.WriteFile(filepath.Join(dir, "BAD=NAME"), []byte("v"), 0o644); err != nil {
+			t.Fatalf("WriteFile(): %v", err)
+		}
 
 		_, err := ReadDir(dir)
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, ErrInvalidEnvName))
+		if !errors.Is(err, ErrInvalidEnvName) {
+			t.Fatalf("ReadDir() error = %v, want ErrInvalidEnvName", err)
+		}
 	})
 
 	t.Run("unreadable file", func(t *testing.T) {
 		dir := t.TempDir()
 
 		broken := filepath.Join(dir, "BROKEN")
-		require.NoError(t, os.WriteFile(broken, []byte("v"), 0o644))
-		require.NoError(t, os.Chmod(broken, 0o000))
+		if err := os.WriteFile(broken, []byte("v"), 0o644); err != nil {
+			t.Fatalf("WriteFile(): %v", err)
+		}
+
+		if err := os.Chmod(broken, 0o000); err != nil {
+			t.Fatalf("Chmod(): %v", err)
+		}
+
 		t.Cleanup(func() { _ = os.Chmod(broken, 0o644) })
 
 		if os.Geteuid() == 0 {
 			t.Skip("root ignores file permissions")
 		}
 
-		_, err := ReadDir(dir)
-		require.Error(t, err)
+		if _, err := ReadDir(dir); err == nil {
+			t.Fatal("ReadDir() = nil, want error")
+		}
 	})
 }
 
@@ -113,8 +143,13 @@ func TestParseValue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			value, needRemove := parseValue([]byte(tt.data))
-			assert.Equal(t, tt.wantValue, value)
-			assert.Equal(t, tt.wantRemove, needRemove)
+			if value != tt.wantValue {
+				t.Errorf("parseValue() value = %q, want %q", value, tt.wantValue)
+			}
+
+			if needRemove != tt.wantRemove {
+				t.Errorf("parseValue() needRemove = %v, want %v", needRemove, tt.wantRemove)
+			}
 		})
 	}
 }

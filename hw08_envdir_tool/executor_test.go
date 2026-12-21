@@ -6,9 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestRunCmd(t *testing.T) {
@@ -26,7 +23,9 @@ func TestRunCmd(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.wantCode, RunCmd(tt.cmd, Environment{}))
+			if code := RunCmd(tt.cmd, Environment{}); code != tt.wantCode {
+				t.Errorf("RunCmd() = %d, want %d", code, tt.wantCode)
+			}
 		})
 	}
 }
@@ -49,12 +48,16 @@ func TestRunCmdEnvironment(t *testing.T) {
 		)
 	})
 
-	assert.Equal(t, "new value||keep me\n", out)
+	if want := "new value||keep me\n"; out != want {
+		t.Errorf("child output = %q, want %q", out, want)
+	}
 }
 
 func TestRunCmdStdinPassThrough(t *testing.T) {
 	in, err := os.Open(filepath.Join("testdata", "echo.sh"))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Open(): %v", err)
+	}
 
 	defer func() {
 		_ = in.Close()
@@ -71,7 +74,9 @@ func TestRunCmdStdinPassThrough(t *testing.T) {
 		return RunCmd([]string{"/bin/cat", "-"}, Environment{})
 	})
 
-	assert.True(t, strings.HasPrefix(out, "#!/usr/bin/env bash\n"))
+	if !strings.HasPrefix(out, "#!/usr/bin/env bash\n") {
+		t.Errorf("cat output = %q, want echo.sh content", out)
+	}
 }
 
 func TestBuildEnv(t *testing.T) {
@@ -85,32 +90,58 @@ func TestBuildEnv(t *testing.T) {
 		"HW08_ADD":     {Value: "added"},
 	})
 
-	assert.Contains(t, result, "HW08_KEEP=keep")
-	assert.Contains(t, result, "HW08_REPLACE=new")
-	assert.Contains(t, result, "HW08_ADD=added")
+	entries := strings.Join(result, "\n")
+
+	for _, want := range []string{"HW08_KEEP=keep", "HW08_REPLACE=new", "HW08_ADD=added"} {
+		if !hasEntry(result, want) {
+			t.Errorf("buildEnv() missing %q in:\n%s", want, entries)
+		}
+	}
 
 	for _, entry := range result {
-		assert.False(t, strings.HasPrefix(entry, "HW08_REMOVE="))
+		if strings.HasPrefix(entry, "HW08_REMOVE=") {
+			t.Errorf("buildEnv() must remove HW08_REMOVE, got:\n%s", entries)
+		}
 	}
+}
+
+func hasEntry(entries []string, want string) bool {
+	for _, entry := range entries {
+		if entry == want {
+			return true
+		}
+	}
+
+	return false
 }
 
 func captureStdout(t *testing.T, fn func() int) string {
 	t.Helper()
 
 	r, w, err := os.Pipe()
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Pipe(): %v", err)
+	}
 
 	saved := os.Stdout
 	os.Stdout = w
 
 	code := fn()
 
-	require.NoError(t, w.Close())
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close(): %v", err)
+	}
+
 	os.Stdout = saved
 
 	out, err := io.ReadAll(r)
-	require.NoError(t, err)
-	require.Equal(t, 0, code)
+	if err != nil {
+		t.Fatalf("ReadAll(): %v", err)
+	}
+
+	if code != 0 {
+		t.Fatalf("captured call returned %d, want 0", code)
+	}
 
 	return string(out)
 }
