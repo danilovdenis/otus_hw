@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// go test -tags bench -run '^$' -bench BenchmarkGetDomainStat -benchmem -count=10 .
+// go test -tags bench -run '^$' -bench BenchmarkGetDomainStat -benchmem -count=4 .
 func readUsersData(b *testing.B) []byte {
 	b.Helper()
 
