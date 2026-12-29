@@ -1,3 +1,4 @@
+//go:build !bench
 // +build !bench
 
 package hw10programoptimization
@@ -36,4 +37,77 @@ func TestGetDomainStat(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, DomainStat{}, result)
 	})
+}
+
+func TestGetDomainStatMixedCaseAndSubdomains(t *testing.T) {
+	data := `{"Id":1,"Email":"user@Example.biz"}
+{"Id":2,"Email":"other@EXAMPLE.biz"}
+{"Id":3,"Email":"third@sub.example.biz"}
+{"Id":4,"Email":"skip@other.com"}
+{"Id":5,"Email":"first.last@dot.biz"}`
+
+	result, err := GetDomainStat(bytes.NewBufferString(data), "biz")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{
+		"example.biz":     2,
+		"sub.example.biz": 1,
+		"dot.biz":         1,
+	}, result)
+}
+
+func TestGetDomainStatIgnoresUnknownFields(t *testing.T) {
+	data := `{"Id":1,"Name":"John","Nested":{"Deep":[{"a":1}]},"Email":"a@one.biz","Phone":"1-2-3"}`
+
+	result, err := GetDomainStat(bytes.NewBufferString(data), "biz")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{"one.biz": 1}, result)
+}
+
+func TestGetDomainStatEmptyInput(t *testing.T) {
+	result, err := GetDomainStat(bytes.NewBufferString(""), "biz")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, DomainStat{}, result)
+}
+
+func TestGetDomainStatMultipleAtSigns(t *testing.T) {
+	data := `{"Email":"a@b@x.com"}`
+
+	result, err := GetDomainStat(bytes.NewBufferString(data), "com")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{"b@x.com": 1}, result)
+}
+
+func TestGetDomainStatNullEmail(t *testing.T) {
+	data := `{"Id":1,"Email":null}
+{"Email":"g@x.com"}`
+
+	result, err := GetDomainStat(bytes.NewBufferString(data), "com")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{"x.com": 1}, result)
+}
+
+func TestGetDomainStatEscapedEmail(t *testing.T) {
+	data := `{"Email":"we\"ird@site.com"}`
+
+	result, err := GetDomainStat(bytes.NewBufferString(data), "com")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{"site.com": 1}, result)
+}
+
+func TestGetDomainStatSpacesInJSON(t *testing.T) {
+	data := `{"Email" : "ws@site.com"}`
+
+	result, err := GetDomainStat(bytes.NewBufferString(data), "com")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{"site.com": 1}, result)
+}
+
+func TestGetDomainStatEmptyEmail(t *testing.T) {
+	data := `{"Email":""}
+{"Email":"ok@site.com"}`
+
+	result, err := GetDomainStat(bytes.NewBufferString(data), "com")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{"site.com": 1}, result)
 }

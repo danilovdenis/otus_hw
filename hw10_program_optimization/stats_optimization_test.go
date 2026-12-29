@@ -5,6 +5,7 @@ package hw10programoptimization
 
 import (
 	"archive/zip"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,56 @@ func TestGetDomainStat_Time_And_Memory(t *testing.T) {
 
 	require.Less(t, int64(result.T), int64(timeLimit), "the program is too slow")
 	require.Less(t, mem, memoryLimit, "the program is too greedy")
+}
+
+// go test -v -count=1 -timeout=30s -tags bench -run TestGetDomainStat_Gov_Time_And_Memory .
+func TestGetDomainStat_Gov_Time_And_Memory(t *testing.T) {
+	bench := func(b *testing.B) {
+		b.Helper()
+		b.StopTimer()
+
+		r, err := zip.OpenReader("testdata/users.dat.zip")
+		require.NoError(t, err)
+		defer r.Close()
+
+		require.Equal(t, 1, len(r.File))
+
+		data, err := r.File[0].Open()
+		require.NoError(t, err)
+
+		b.StartTimer()
+		stat, err := GetDomainStat(data, "gov")
+		b.StopTimer()
+		require.NoError(t, err)
+
+		require.NotEmpty(t, stat)
+
+		total := 0
+		for emailDomain, count := range stat {
+			require.Contains(t, emailDomain, ".gov")
+			require.Positive(t, count)
+			total += count
+		}
+		require.Positive(t, total)
+	}
+
+	result := testing.Benchmark(bench)
+	mem := result.MemBytes
+	t.Logf("time used: %s / %s", result.T, timeLimit)
+	t.Logf("memory used: %dMb / %dMb", mem/mb, memoryLimit/mb)
+
+	require.Less(t, int64(result.T), int64(timeLimit), "the program is too slow")
+	require.Less(t, mem, memoryLimit, "the program is too greedy")
+}
+
+// go test -v -count=1 -timeout=30s -tags bench -run TestGetDomainStatHugeLine .
+func TestGetDomainStatHugeLine(t *testing.T) {
+	padding := strings.Repeat("a", 700*1024)
+	line := `{"Id":1,"Name":"` + padding + `","Email":"big@huge.biz"}`
+
+	result, err := GetDomainStat(strings.NewReader(line), "biz")
+	require.NoError(t, err)
+	require.Equal(t, DomainStat{"huge.biz": 1}, result)
 }
 
 var expectedBizStat = DomainStat{
