@@ -21,16 +21,15 @@ func ExecutePipeline(in In, done In, stages ...Stage) Out {
 	return in
 }
 
-func cancelable(in In, done In, drainAfter bool) Out {
+func cancelable(in In, done In, drainUpstream bool) Out {
 	out := make(Bi)
 
 	go func() {
 		stop := func() {
 			close(out)
 
-			if drainAfter {
-				for range in { //nolint:revive
-				}
+			if drainUpstream {
+				drainUntilClosed(in)
 			}
 		}
 
@@ -67,4 +66,12 @@ func cancelable(in In, done In, drainAfter bool) Out {
 	}()
 
 	return out
+}
+
+func drainUntilClosed(in In) {
+	for {
+		if _, ok := <-in; !ok {
+			return
+		}
+	}
 }
